@@ -1,131 +1,206 @@
-# Diamond-1-Hardhat Implementation
+# Prediction Market with Diamond Proxy Pattern
 
-This is a reference implementation for [EIP-2535 Diamonds](https://github.com/ethereum/EIPs/issues/2535). To learn about other implementations go here: https://github.com/mudgen/diamond
+A decentralized prediction market implementation using the [EIP-2535 Diamond Standard](https://eips.ethereum.org/EIPS/eip-2535). This project demonstrates a modular, upgradeable smart contract architecture for creating and managing prediction markets on Ethereum.
 
-**Note:** The loupe functions in DiamondLoupeFacet.sol MUST be added to a diamond and are required by the EIP-2535 Diamonds standard.
+## Overview
 
-**Note:** In this implementation the loupe functions are NOT gas optimized. The `facets`, `facetFunctionSelectors`, `facetAddresses` loupe functions are not meant to be called on-chain and may use too much gas or run out of gas when called in on-chain transactions. In this implementation these functions should be called by off-chain software like websites and Javascript libraries etc., where gas costs do not matter.
+This implementation combines the Diamond proxy pattern with a prediction market system, allowing users to:
+- Trade YES/NO outcome tokens based on event predictions
+- Add and remove liquidity
+- Report outcomes via oracle
+- Redeem winning tokens for ETH
+
+The Diamond pattern provides upgradeability and modularity, allowing the prediction market logic to be extended or modified without changing the core contract address.
+
+## Features
+
+- **Diamond Proxy Pattern**: Modular, upgradeable architecture following EIP-2535
+- **Prediction Market**: Binary outcome markets with automated market maker pricing
+- **Liquidity Management**: Owner-controlled liquidity addition and removal
+- **Trading**: Buy and sell outcome tokens with dynamic pricing
+- **Oracle Reporting**: Trusted oracle reports final outcomes
+- **Token Redemption**: Winners redeem tokens for ETH collateral
+- **Reentrancy Protection**: Custom guards protecting all ETH-sending functions
+- **Collateral Fallback**: Automatic liquidity sourcing from collateral when needed
 
 
 ## Installation
 
-1. Clone this repo:
-```console
-git clone git@github.com:mudgen/diamond-1-hardhat.git
+1. Clone this repository:
+```bash
+git clone <repository-url>
+cd diamond-1-hardhat
 ```
 
-2. Install NPM packages:
-```console
-cd diamond-1-hardhat
+2. Install dependencies:
+```bash
 npm install
 ```
 
-## Deployment
+## Quick Start
 
-```console
-npx hardhat run scripts/deploy.js
+### Compile Contracts
+```bash
+npx hardhat compile
 ```
 
-### How the scripts/deploy.js script works
-
-The [scripts/deploy.js](scripts/deploy.js) deployment script includes comments to explain how it works.
-
-How a diamond is deployed is not part of the EIP-2535 Diamonds standard. This implementation shows an example. 
-
-## Run tests:
-```console
+### Run Tests
+Run all tests:
+```bash
 npx hardhat test
 ```
 
-## Upgrade a diamond
+Run specific test file:
+```bash
+npx hardhat test test/predictionMarketTest.js
+npx hardhat test test/diamondTest.js
+```
 
-Check the `test/diamondTest.js` file for examples of upgrades.
+Run tests with gas reporting:
+```bash
+REPORT_GAS=true npx hardhat test
+```
 
-Note that upgrade functionality is optional. It is possible to deploy a diamond that can't be upgraded, which is a 'Single Cut Diamond'.  It is also possible to deploy an upgradeable diamond and at a later date remove its `diamondCut` function so it can't be upgraded any more.
+### Deploy
 
-Note that any number of functions from any number of facets can be added/replaced/removed on a diamond in a single transaction. In addition an initialization function can be executed in the same transaction as an upgrade to initialize any state variables required for an upgrade. This 'everything done in a single transaction' capability ensures a diamond maintains a correct and consistent state during upgrades.
+Deploy to local network:
+```bash
+npx hardhat run scripts/deploy.js
+```
 
-## Facet Information
+Deploy to testnet (configure network in `hardhat.config.js`):
+```bash
+npx hardhat run scripts/deploy.js --network <network-name>
+```
 
-**Note:** In this implementation the loupe functions are NOT gas optimized. The `facets`, `facetFunctionSelectors`, `facetAddresses` loupe functions are not meant to be called on-chain and may use too much gas or run out of gas when called in on-chain transactions. In this implementation these functions should be called by off-chain software like websites and Javascript libraries etc., where gas costs do not matter as much.
+## Contract Architecture
 
-However the `facetAddress` loupe function is gas efficient and can be called in on-chain transactions.
+### Core Contracts
 
-The `contracts/Diamond.sol` file shows an example of implementing a diamond.
+- **Diamond.sol**: Main diamond proxy contract
+- **DiamondCutFacet.sol**: Handles diamond upgrades
+- **DiamondLoupeFacet.sol**: Diamond introspection functions
+- **OwnershipFacet.sol**: Contract ownership management
 
-The `contracts/facets/DiamondCutFacet.sol` file shows how to implement the `diamondCut` external function.
+### Prediction Market Facets
 
-The `contracts/facets/DiamondLoupeFacet.sol` file shows how to implement the four standard loupe functions.
+- **PredictionTradingFacet.sol**: Buy/sell outcome tokens
+- **PredictionLiquidityFacet.sol**: Add/remove liquidity
+- **PredictionLifecycleFacet.sol**: Market reporting and redemption
 
-The `contracts/libraries/LibDiamond.sol` file shows how to implement Diamond Storage and a `diamondCut` internal function.
+### Libraries
 
-The `scripts/deploy.js` file shows how to deploy a diamond.
+- **LibDiamond.sol**: Diamond storage and upgrade logic
+- **LibPredictionMarket.sol**: Prediction market storage and helpers
 
-The `test/diamondTest.js` file gives tests for the `diamondCut` function and the Diamond Loupe functions.
+### Tokens
 
-## How to Get Started Making Your Diamond
+- **PredictionMarketToken.sol**: ERC20 tokens for YES/NO outcomes
 
-1. Reading and understand [EIP-2535 Diamonds](https://eips.ethereum.org/EIPS/eip-2535). If something is unclear let me know!
+## How It Works
 
-2. Use a diamond reference implementation. You are at the right place because this is the README for a diamond reference implementation.
+### Market Lifecycle
 
-This diamond implementation is boilerplate code that makes a diamond compliant with EIP-2535 Diamonds.
+1. **Initialization**: Deploy diamond with prediction market question, initial probability, and ETH collateral
+2. **Trading Phase**: Users buy/sell YES/NO tokens at dynamic prices
+3. **Reporting**: Oracle reports the winning outcome
+4. **Redemption**: Winners redeem tokens for ETH; owner withdraws LP revenue
 
-Specifically you can copy and use the [DiamondCutFacet.sol](./contracts/facets/DiamondCutFacet.sol) and [DiamondLoupeFacet.sol](./contracts/facets/DiamondLoupeFacet.sol) contracts. They implement the `diamondCut` function and the loupe functions.
+### Pricing Mechanism
 
-The [Diamond.sol](./contracts/Diamond.sol) contract could be used as is, or it could be used as a starting point and customized. This contract is the diamond. Its deployment creates a diamond. It's address is a stable diamond address that does not change.
+The market uses a probability-based pricing model:
+- Token prices reflect the current probability of each outcome
+- Prices adjust dynamically based on supply/demand
+- LP earns the spread between buy and sell prices
 
-The [LibDiamond.sol](./contracts/libraries/LibDiamond.sol) library could be used as is. It shows how to implement Diamond Storage. This contract includes contract ownership which you might want to change if you want to implement DAO-based ownership or other form of contract ownership. Go for it. Diamonds can work with any kind of contract ownership strategy. This library contains an internal function version of `diamondCut` that can be used in the constructor of a diamond or other places.
+### Security Features
 
-## Calling Diamond Functions
+- **Reentrancy Guards**: All ETH transfers protected by custom guards
+- **CEI Pattern**: Checks-Effects-Interactions followed throughout
+- **Access Control**: Owner and oracle restrictions enforced
+- **Collateral Management**: Automatic fallback to collateral when needed
 
-In order to call a function that exists in a diamond you need to use the ABI information of the facet that has the function.
+## Test Coverage
 
-Here is an example that uses web3.js:
+The test suite covers:
+- Market initialization and configuration
+- Liquidity management (add/remove)
+- Token trading (buy/sell)
+- Access control enforcement
+- Market reporting and resolution
+- Token redemption
+- Edge cases and error conditions
+
+## Upgrading the Diamond
+
+The diamond can be upgraded by adding, replacing, or removing facets. See `test/diamondTest.js` for examples.
+
+**Note**: Upgrade functionality is optional. You can deploy an immutable diamond by removing the `diamondCut` function after deployment.
+
+## Usage Example
+
+### Interacting with the Diamond
+
+Use the facet ABI with the diamond address:
 
 ```javascript
-const myUsefulFacet = new web3.eth.Contract(MyUsefulFacet.abi, diamondAddress);
+// Using Hardhat/Ethers.js
+const tradingFacet = await ethers.getContractAt('PredictionTradingFacet', diamondAddress)
+const lifecycleFacet = await ethers.getContractAt('PredictionLifecycleFacet', diamondAddress)
+
+// Buy YES tokens
+const buyPrice = await tradingFacet.getBuyPriceInEth(0, amountToBuy)
+await tradingFacet.buyTokensWithETH(0, amountToBuy, { value: buyPrice })
+
+// Get market info
+const prediction = await lifecycleFacet.getPrediction()
 ```
 
-In the code above we create a contract variable so we can call contract functions with it.
+### Key Functions
 
-In this example we know we will use a diamond because we pass a diamond's address as the second argument. But we are using an ABI from the MyUsefulFacet facet so we can call functions that are defined in that facet. MyUsefulFacet's functions must have been added to the diamond (using diamondCut) in order for the diamond to use the function information provided by the ABI of course.
+**Trading:**
+- `buyTokensWithETH(outcome, amount)` - Buy YES (0) or NO (1) tokens
+- `sellTokensForEth(outcome, amount)` - Sell tokens back for ETH
+- `getBuyPriceInEth(outcome, amount)` - Get current buy price
+- `getSellPriceInEth(outcome, amount)` - Get current sell price
 
-Here is another example that uses hardhat:
+**Liquidity (Owner only):**
+- `addLiquidity()` - Add ETH collateral and mint tokens
+- `removeLiquidity(ethAmount)` - Remove liquidity before reporting
 
-```javascript
-const diamondLoupeFacet = await ethers.getContractAt('DiamondLoupeFacet', diamondAddress)
-```
+**Lifecycle:**
+- `report(outcome)` - Oracle reports winning outcome
+- `redeemWinningTokens(amount)` - Redeem winning tokens for ETH
+- `resolveMarketAndWithdraw()` - Owner withdraws LP revenue
+- `getPrediction()` - Get market state and info
 
-Similarly you need to use the ABI of a facet in Solidity code in order to call functions from a diamond. Here's an example of Solidity code that calls a function from a diamond:
+## Development Notes
 
-```solidity
-string result = MyUsefulFacet(address(diamondContract)).getResult()
-```
+### Important Considerations
 
+- The loupe functions are NOT gas-optimized and should be called off-chain
+- Owner cannot participate in trading (enforced by `enforceNotOwner`)
+- Liquidity provider tokens are locked and cannot be transferred
+- Market is immutable after oracle reports outcome
 
-## Get Help and Join the Community
+### Gas Optimization Tips
 
-If you need help or would like to discuss diamonds then send me a message [on twitter](https://twitter.com/mudgen), or [email me](mailto:nick@perfectabstractions.com). Or join the [EIP-2535 Diamonds Discord server](https://discord.gg/kQewPw2).
+- Cache storage reads in local variables
+- Use `unchecked` blocks for safe arithmetic
+- Batch multiple operations when possible
 
-## Useful Links
-1. [EIP-2535 Diamonds](https://eips.ethereum.org/EIPS/eip-2535)
-2. [Introduction to the Diamond Standard, EIP-2535 Diamonds](https://eip2535diamonds.substack.com/p/introduction-to-the-diamond-standard)
-3. [EIP2535 Diamonds Documentation](https://eip2535diamonds.substack.com/)
-4. [Awesome Diamonds](https://github.com/mudgen/awesome-diamonds)
+## Resources
 
-## Author
-
-This example implementation was written by Nick Mudge.
-
-Contact:
-
-- https://twitter.com/mudgen
-- nick@perfectabstractions.com
-- https://github.com/mudgen
+### EIP-2535 Diamond Standard
+- [EIP-2535 Specification](https://eips.ethereum.org/EIPS/eip-2535)
+- [Diamond Standard Introduction](https://eip2535diamonds.substack.com/p/introduction-to-the-diamond-standard)
+- [Awesome Diamonds](https://github.com/mudgen/awesome-diamonds)
 
 ## License
 
-MIT license. See the license file.
-Anyone can use or modify this software for their purposes.
+MIT License - see LICENSE file for details.
+
+## Credits
+
+Diamond implementation based on [Nick Mudge's reference implementation](https://github.com/mudgen/diamond-1-hardhat).
 
