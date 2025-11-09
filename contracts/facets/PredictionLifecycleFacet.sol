@@ -68,6 +68,7 @@ contract PredictionLifecycleFacet {
 
         LibPredictionMarket.PredictionMarketStorage storage ps = LibPredictionMarket
             .predictionMarketStorage();
+        ps.enterNonReentrant();
 
         IPredictionMarketToken winningToken = IPredictionMarketToken(ps.winningToken);
         uint256 contractWinningTokens = winningToken.balanceOf(address(this));
@@ -86,12 +87,17 @@ contract PredictionLifecycleFacet {
         }
 
         uint256 totalEthToSend = ethRedeemed + ps.lpTradingRevenue;
+
+        require(address(this).balance >= totalEthToSend, "Insufficient contract ETH for withdraw");
         ps.lpTradingRevenue = 0;
 
         (bool success, ) = msg.sender.call{ value: totalEthToSend }("");
         if (!success) {
+            ps.exitNonReentrant();
             revert LibPredictionMarket.PredictionMarket__ETHTransferFailed();
         }
+
+        ps.exitNonReentrant();
 
         emit MarketResolved(msg.sender, totalEthToSend);
 
@@ -107,6 +113,7 @@ contract PredictionLifecycleFacet {
         LibPredictionMarket.PredictionMarketStorage storage ps = LibPredictionMarket
             .predictionMarketStorage();
         LibPredictionMarket.enforceNotOwner();
+        ps.enterNonReentrant();
 
         IPredictionMarketToken winningToken = IPredictionMarketToken(ps.winningToken);
 
@@ -114,15 +121,22 @@ contract PredictionLifecycleFacet {
             revert LibPredictionMarket.PredictionMarket__InsufficientWinningTokens();
         }
 
+
         uint256 ethToReceive = (amount * ps.initialTokenValue) / LibPredictionMarket.PRECISION;
 
+        require(address(this).balance >= ethToReceive, "Insufficient contract ETH");
+        require(ps.ethCollateral >= ethToReceive, "Insufficient ethCollateral");
+        
         ps.ethCollateral -= ethToReceive;
         winningToken.burn(msg.sender, amount);
 
         (bool success, ) = msg.sender.call{ value: ethToReceive }("");
         if (!success) {
+            ps.exitNonReentrant();
             revert LibPredictionMarket.PredictionMarket__ETHTransferFailed();
         }
+
+        ps.exitNonReentrant();
 
         emit WinningTokensRedeemed(msg.sender, amount, ethToReceive);
     }

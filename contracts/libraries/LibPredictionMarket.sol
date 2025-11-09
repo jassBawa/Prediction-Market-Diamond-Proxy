@@ -32,6 +32,7 @@ library LibPredictionMarket {
         uint256 lpTradingRevenue;
         address winningToken;
         bool isReported;
+        uint256 reentrancyStatus;
     }
 
     error PredictionMarket__MustProvideETHForInitialLiquidity();
@@ -54,6 +55,7 @@ library LibPredictionMarket {
     error PredictionMarket__InitialTokenValueCannotBeZero();
     error PredictionMarket__InvalidOracle();
     error PredictionMarket__InvalidLiquidityProvider();
+    error PredictionMarket__ReentrantCall();
 
     function predictionMarketStorage()
         internal
@@ -66,7 +68,6 @@ library LibPredictionMarket {
         }
     }
 
-    // todo: should we keep it here in storage?
     function enforceAmountGreaterThanZero(uint256 amount) internal pure {
         if (amount == 0) {
             revert PredictionMarket__AmountMustBeGreaterThanZero();
@@ -93,6 +94,21 @@ library LibPredictionMarket {
         if (msg.sender == LibDiamond.contractOwner()) {
             revert PredictionMarket__OwnerCannotCall();
         }
+    }
+
+    function enterNonReentrant(
+        PredictionMarketStorage storage ps
+    ) internal {
+        if (ps.reentrancyStatus == 1) {
+            revert PredictionMarket__ReentrantCall();
+        }
+        ps.reentrancyStatus = 1;
+    }
+
+    function exitNonReentrant(
+        PredictionMarketStorage storage ps
+    ) internal {
+        ps.reentrancyStatus = 0;
     }
 }
 

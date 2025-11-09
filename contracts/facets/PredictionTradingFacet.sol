@@ -4,10 +4,7 @@ pragma solidity ^0.8.0;
 import { LibPredictionMarket } from "../libraries/LibPredictionMarket.sol";
 import { IPredictionMarketToken } from "../interfaces/IPredictionMarketToken.sol";
 
-import "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
-
-
-contract PredictionTradingFacet is ReentrancyGuard {
+contract PredictionTradingFacet {
     using LibPredictionMarket for LibPredictionMarket.PredictionMarketStorage;
 
     event TokensPurchased(
@@ -26,7 +23,7 @@ contract PredictionTradingFacet is ReentrancyGuard {
     function buyTokensWithETH(
         LibPredictionMarket.Outcome outcome,
         uint256 amountTokenToBuy
-    ) external payable nonReentrant {
+    ) external payable {
         LibPredictionMarket.enforceAmountGreaterThanZero(amountTokenToBuy);
 
         LibPredictionMarket.PredictionMarketStorage storage ps = LibPredictionMarket
@@ -59,22 +56,26 @@ contract PredictionTradingFacet is ReentrancyGuard {
     function sellTokensForEth(
         LibPredictionMarket.Outcome outcome,
         uint256 tradingAmount
-    ) external nonReentrant {
+    ) external {
         LibPredictionMarket.enforceAmountGreaterThanZero(tradingAmount);
 
         LibPredictionMarket.PredictionMarketStorage storage ps = LibPredictionMarket
             .predictionMarketStorage();
+
         ps.enforcePredictionNotReported();
         LibPredictionMarket.enforceNotOwner();
+        ps.enterNonReentrant();
 
         (IPredictionMarketToken optionToken, ) = _outcomeTokens(outcome, ps);
         uint256 userBalance = optionToken.balanceOf(msg.sender);
         if (userBalance < tradingAmount) {
+            ps.exitNonReentrant();
             revert LibPredictionMarket.PredictionMarket__InsufficientBalance(tradingAmount, userBalance);
         }
 
         uint256 allowance = optionToken.allowance(msg.sender, address(this));
         if (allowance < tradingAmount) {
+            ps.exitNonReentrant();
             revert LibPredictionMarket.PredictionMarket__InsufficientAllowance(tradingAmount, allowance);
         }
 
@@ -82,16 +83,33 @@ contract PredictionTradingFacet is ReentrancyGuard {
 
         bool success = optionToken.transferFrom(msg.sender, address(this), tradingAmount);
 
-        ps.lpTradingRevenue -= ethToReceive;
-
         if (!success) {
+            ps.exitNonReentrant();
             revert LibPredictionMarket.PredictionMarket__TokenTransferFailed();
         }
 
+        uint256 totalAvailable = ps.ethCollateral + ps.lpTradingRevenue;
+        if (totalAvailable < ethToReceive) {
+            ps.exitNonReentrant();
+            revert LibPredictionMarket.PredictionMarket__InsufficientLiquidity();
+        }
+
+        uint256 fromCollateral = ethToReceive <= ps.ethCollateral ? ethToReceive : ps.ethCollateral;
+        ps.ethCollateral -= fromCollateral;
+        uint256 remaining = ethToReceive - fromCollateral;
+        if (remaining > 0) {
+            ps.lpTradingRevenue -= remaining;
+        }
+
+        require(address(this).balance >= ethToReceive, "Insufficient contract ETH");
+
         (bool sent, ) = msg.sender.call{ value: ethToReceive }("");
         if (!sent) {
+            ps.exitNonReentrant();
             revert LibPredictionMarket.PredictionMarket__ETHTransferFailed();
         }
+
+        ps.exitNonReentrant();
 
         emit TokensSold(msg.sender, outcome, tradingAmount, ethToReceive);
     }
@@ -131,7 +149,9 @@ contract PredictionTradingFacet is ReentrancyGuard {
         uint256 currentOtherTokenSold = totalTokenSupply - currentOtherTokenReserve;
 
         uint256 totalTokensSoldBefore = currentTokenSoldBefore + currentOtherTokenSold;
-        uint256 probabilityBefore = _calculateProbability(currentTokenSoldBefore, totalTokensSoldBefore);
+        uint256 probabilityBefore = totalTokensSoldBefore == 0
+            ? _initialOutcomeProbability(outcome, ps)
+            : _calculateProbability(currentTokenSoldBefore, totalTokensSoldBefore);
 
         uint256 currentTokenReserveAfter = isSelling
             ? currentTokenReserve + tradingAmount
@@ -142,7 +162,9 @@ contract PredictionTradingFacet is ReentrancyGuard {
             ? totalTokensSoldBefore - tradingAmount
             : totalTokensSoldBefore + tradingAmount;
 
-        uint256 probabilityAfter = _calculateProbability(currentTokenSoldAfter, totalTokensSoldAfter);
+        uint256 probabilityAfter = totalTokensSoldAfter == 0
+            ? _initialOutcomeProbability(outcome, ps)
+            : _calculateProbability(currentTokenSoldAfter, totalTokensSoldAfter);
 
         uint256 probabilityAvg = (probabilityBefore + probabilityAfter) / 2;
         return
@@ -160,7 +182,19 @@ contract PredictionTradingFacet is ReentrancyGuard {
     }
 
     function _calculateProbability(uint256 tokensSold, uint256 totalSold) internal pure returns (uint256) {
+        require(totalSold != 0, "PredictionTradingFacet: totalSold cannot be zero");
         return (tokensSold * LibPredictionMarket.PRECISION) / totalSold;
+    }
+
+    function _initialOutcomeProbability(
+        LibPredictionMarket.Outcome outcome,
+        LibPredictionMarket.PredictionMarketStorage storage ps
+    ) internal view returns (uint256) {
+        uint256 yesProbability = (ps.initialYesProbability * LibPredictionMarket.PRECISION) / 100;
+        if (outcome == LibPredictionMarket.Outcome.YES) {
+            return yesProbability;
+        }
+        return LibPredictionMarket.PRECISION - yesProbability;
     }
 
     function _outcomeTokens(

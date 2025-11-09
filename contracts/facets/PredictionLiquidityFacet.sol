@@ -37,6 +37,7 @@ contract PredictionLiquidityFacet {
         LibPredictionMarket.PredictionMarketStorage storage ps = LibPredictionMarket
             .predictionMarketStorage();
         ps.enforcePredictionNotReported();
+        ps.enterNonReentrant();
 
         uint256 amountTokenToBurn = (ethToWithdraw / ps.initialTokenValue) * LibPredictionMarket.PRECISION;
 
@@ -64,8 +65,11 @@ contract PredictionLiquidityFacet {
 
         (bool success, ) = msg.sender.call{ value: ethToWithdraw }("");
         if (!success) {
+            ps.exitNonReentrant();
             revert LibPredictionMarket.PredictionMarket__ETHTransferFailed();
         }
+
+        ps.exitNonReentrant();
 
         emit LiquidityRemoved(msg.sender, ethToWithdraw, amountTokenToBurn);
     }
