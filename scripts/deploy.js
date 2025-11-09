@@ -7,13 +7,12 @@ async function deployDiamond () {
   const accounts = await ethers.getSigners()
   const contractOwner = accounts[0]
 
-  // Deploy DiamondInit
-  // DiamondInit provides a function that is called when the diamond is upgraded or deployed to initialize state variables
-  // Read about how the diamondCut function works in the EIP2535 Diamonds standard
-  const DiamondInit = await ethers.getContractFactory('DiamondInit')
-  const diamondInit = await DiamondInit.deploy()
-  await diamondInit.deployed()
-  console.log('DiamondInit deployed:', diamondInit.address)
+  // Deploy PredictionMarketInit
+  // This initializer sets up storage and creates the YES/NO tokens with initial liquidity
+  const PredictionMarketInit = await ethers.getContractFactory('PredictionMarketInit')
+  const predictionMarketInit = await PredictionMarketInit.deploy()
+  await predictionMarketInit.deployed()
+  console.log('PredictionMarketInit deployed:', predictionMarketInit.address)
 
   // Deploy facets and set the `facetCuts` variable
   console.log('')
@@ -21,7 +20,10 @@ async function deployDiamond () {
   const FacetNames = [
     'DiamondCutFacet',
     'DiamondLoupeFacet',
-    'OwnershipFacet'
+    'OwnershipFacet',
+    'PredictionLiquidityFacet',
+    'PredictionTradingFacet',
+    'PredictionLifecycleFacet'
   ]
   // The `facetCuts` variable is the FacetCut[] that contains the functions to add during diamond deployment
   const facetCuts = []
@@ -40,18 +42,28 @@ async function deployDiamond () {
   // Creating a function call
   // This call gets executed during deployment and can also be executed in upgrades
   // It is executed with delegatecall on the DiamondInit address.
-  let functionCall = diamondInit.interface.encodeFunctionData('init')
+  const initArgs = {
+    liquidityProvider: contractOwner.address,
+    oracle: contractOwner.address,
+    question: 'Will ETH close above $3,000 at year end?',
+    initialTokenValue: ethers.utils.parseEther('0.01'),
+    initialYesProbability: 50,
+    percentageToLock: 50
+  }
+
+  let functionCall = predictionMarketInit.interface.encodeFunctionData('init', [initArgs])
 
   // Setting arguments that will be used in the diamond constructor
   const diamondArgs = {
     owner: contractOwner.address,
-    init: diamondInit.address,
+    init: predictionMarketInit.address,
     initCalldata: functionCall
   }
 
   // deploy Diamond
   const Diamond = await ethers.getContractFactory('Diamond')
-  const diamond = await Diamond.deploy(facetCuts, diamondArgs)
+  const initialLiquidity = ethers.utils.parseEther('10')
+  const diamond = await Diamond.deploy(facetCuts, diamondArgs, { value: initialLiquidity })
   await diamond.deployed()
   console.log()
   console.log('Diamond deployed:', diamond.address)

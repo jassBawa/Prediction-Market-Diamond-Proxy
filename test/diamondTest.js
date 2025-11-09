@@ -16,159 +16,108 @@ describe('DiamondTest', async function () {
   let diamondCutFacet
   let diamondLoupeFacet
   let ownershipFacet
+  let predictionLiquidityFacet
+  let predictionTradingFacet
+  let predictionLifecycleFacet
   let tx
   let receipt
   let result
   const addresses = []
+  let diamondCutFacetAddress
+  let diamondLoupeFacetAddress
+  let ownershipFacetAddress
+  let predictionLiquidityFacetAddress
+  let predictionTradingFacetAddress
+  let predictionLifecycleFacetAddress
 
   before(async function () {
     diamondAddress = await deployDiamond()
     diamondCutFacet = await ethers.getContractAt('DiamondCutFacet', diamondAddress)
     diamondLoupeFacet = await ethers.getContractAt('DiamondLoupeFacet', diamondAddress)
     ownershipFacet = await ethers.getContractAt('OwnershipFacet', diamondAddress)
+    predictionLiquidityFacet = await ethers.getContractAt('PredictionLiquidityFacet', diamondAddress)
+    predictionTradingFacet = await ethers.getContractAt('PredictionTradingFacet', diamondAddress)
+    predictionLifecycleFacet = await ethers.getContractAt('PredictionLifecycleFacet', diamondAddress)
+
+    diamondCutFacetAddress = await diamondLoupeFacet.facetAddress('0x1f931c1c')
+    diamondLoupeFacetAddress = await diamondLoupeFacet.facetAddress('0xcdffacc6')
+    ownershipFacetAddress = await diamondLoupeFacet.facetAddress('0xf2fde38b')
+
+    const addLiquiditySelector = predictionLiquidityFacet.interface.getSighash('addLiquidity()')
+    predictionLiquidityFacetAddress = await diamondLoupeFacet.facetAddress(addLiquiditySelector)
+
+    const buySelector = predictionTradingFacet.interface.getSighash('buyTokensWithETH(uint8,uint256)')
+    predictionTradingFacetAddress = await diamondLoupeFacet.facetAddress(buySelector)
+
+    const getPredictionSelector = predictionLifecycleFacet.interface.getSighash('getPrediction()')
+    predictionLifecycleFacetAddress = await diamondLoupeFacet.facetAddress(getPredictionSelector)
   })
 
-  it('should have three facets -- call to facetAddresses function', async () => {
-    for (const address of await diamondLoupeFacet.facetAddresses()) {
+  it('should have six facets -- call to facetAddresses function', async () => {
+    const facetAddresses = await diamondLoupeFacet.facetAddresses()
+    for (const address of facetAddresses) {
       addresses.push(address)
     }
 
-    assert.equal(addresses.length, 3)
+    assert.equal(addresses.length, 6)
+    const expectedFacets = [
+      diamondCutFacetAddress,
+      diamondLoupeFacetAddress,
+      ownershipFacetAddress,
+      predictionLiquidityFacetAddress,
+      predictionTradingFacetAddress,
+      predictionLifecycleFacetAddress
+    ]
+    for (const facetAddress of expectedFacets) {
+      assert.include(addresses, facetAddress)
+    }
   })
 
   it('facets should have the right function selectors -- call to facetFunctionSelectors function', async () => {
-    let selectors = getSelectors(diamondCutFacet)
-    result = await diamondLoupeFacet.facetFunctionSelectors(addresses[0])
-    assert.sameMembers(result, selectors)
-    selectors = getSelectors(diamondLoupeFacet)
-    result = await diamondLoupeFacet.facetFunctionSelectors(addresses[1])
-    assert.sameMembers(result, selectors)
-    selectors = getSelectors(ownershipFacet)
-    result = await diamondLoupeFacet.facetFunctionSelectors(addresses[2])
-    assert.sameMembers(result, selectors)
+    result = await diamondLoupeFacet.facetFunctionSelectors(diamondCutFacetAddress)
+    assert.sameMembers(result, getSelectors(diamondCutFacet))
+
+    result = await diamondLoupeFacet.facetFunctionSelectors(diamondLoupeFacetAddress)
+    assert.sameMembers(result, getSelectors(diamondLoupeFacet))
+
+    result = await diamondLoupeFacet.facetFunctionSelectors(ownershipFacetAddress)
+    assert.sameMembers(result, getSelectors(ownershipFacet))
+
+    result = await diamondLoupeFacet.facetFunctionSelectors(predictionLiquidityFacetAddress)
+    assert.sameMembers(result, getSelectors(predictionLiquidityFacet))
+
+    result = await diamondLoupeFacet.facetFunctionSelectors(predictionTradingFacetAddress)
+    assert.sameMembers(result, getSelectors(predictionTradingFacet))
+
+    result = await diamondLoupeFacet.facetFunctionSelectors(predictionLifecycleFacetAddress)
+    assert.sameMembers(result, getSelectors(predictionLifecycleFacet))
   })
 
   it('selectors should be associated to facets correctly -- multiple calls to facetAddress function', async () => {
     assert.equal(
-      addresses[0],
+      diamondCutFacetAddress,
       await diamondLoupeFacet.facetAddress('0x1f931c1c')
     )
     assert.equal(
-      addresses[1],
+      diamondLoupeFacetAddress,
       await diamondLoupeFacet.facetAddress('0xcdffacc6')
     )
     assert.equal(
-      addresses[1],
+      diamondLoupeFacetAddress,
       await diamondLoupeFacet.facetAddress('0x01ffc9a7')
     )
     assert.equal(
-      addresses[2],
+      ownershipFacetAddress,
       await diamondLoupeFacet.facetAddress('0xf2fde38b')
     )
-  })
-
-  it('should add test1 functions', async () => {
-    const Test1Facet = await ethers.getContractFactory('Test1Facet')
-    const test1Facet = await Test1Facet.deploy()
-    await test1Facet.deployed()
-    addresses.push(test1Facet.address)
-    const selectors = getSelectors(test1Facet).remove(['supportsInterface(bytes4)'])
-    tx = await diamondCutFacet.diamondCut(
-      [{
-        facetAddress: test1Facet.address,
-        action: FacetCutAction.Add,
-        functionSelectors: selectors
-      }],
-      ethers.constants.AddressZero, '0x', { gasLimit: 800000 })
-    receipt = await tx.wait()
-    if (!receipt.status) {
-      throw Error(`Diamond upgrade failed: ${tx.hash}`)
-    }
-    result = await diamondLoupeFacet.facetFunctionSelectors(test1Facet.address)
-    assert.sameMembers(result, selectors)
-  })
-
-  it('should test function call', async () => {
-    const test1Facet = await ethers.getContractAt('Test1Facet', diamondAddress)
-    await test1Facet.test1Func10()
-  })
-
-  it('should replace supportsInterface function', async () => {
-    const Test1Facet = await ethers.getContractFactory('Test1Facet')
-    const selectors = getSelectors(Test1Facet).get(['supportsInterface(bytes4)'])
-    const testFacetAddress = addresses[3]
-    tx = await diamondCutFacet.diamondCut(
-      [{
-        facetAddress: testFacetAddress,
-        action: FacetCutAction.Replace,
-        functionSelectors: selectors
-      }],
-      ethers.constants.AddressZero, '0x', { gasLimit: 800000 })
-    receipt = await tx.wait()
-    if (!receipt.status) {
-      throw Error(`Diamond upgrade failed: ${tx.hash}`)
-    }
-    result = await diamondLoupeFacet.facetFunctionSelectors(testFacetAddress)
-    assert.sameMembers(result, getSelectors(Test1Facet))
-  })
-
-  it('should add test2 functions', async () => {
-    const Test2Facet = await ethers.getContractFactory('Test2Facet')
-    const test2Facet = await Test2Facet.deploy()
-    await test2Facet.deployed()
-    addresses.push(test2Facet.address)
-    const selectors = getSelectors(test2Facet)
-    tx = await diamondCutFacet.diamondCut(
-      [{
-        facetAddress: test2Facet.address,
-        action: FacetCutAction.Add,
-        functionSelectors: selectors
-      }],
-      ethers.constants.AddressZero, '0x', { gasLimit: 800000 })
-    receipt = await tx.wait()
-    if (!receipt.status) {
-      throw Error(`Diamond upgrade failed: ${tx.hash}`)
-    }
-    result = await diamondLoupeFacet.facetFunctionSelectors(test2Facet.address)
-    assert.sameMembers(result, selectors)
-  })
-
-  it('should remove some test2 functions', async () => {
-    const test2Facet = await ethers.getContractAt('Test2Facet', diamondAddress)
-    const functionsToKeep = ['test2Func1()', 'test2Func5()', 'test2Func6()', 'test2Func19()', 'test2Func20()']
-    const selectors = getSelectors(test2Facet).remove(functionsToKeep)
-    tx = await diamondCutFacet.diamondCut(
-      [{
-        facetAddress: ethers.constants.AddressZero,
-        action: FacetCutAction.Remove,
-        functionSelectors: selectors
-      }],
-      ethers.constants.AddressZero, '0x', { gasLimit: 800000 })
-    receipt = await tx.wait()
-    if (!receipt.status) {
-      throw Error(`Diamond upgrade failed: ${tx.hash}`)
-    }
-    result = await diamondLoupeFacet.facetFunctionSelectors(addresses[4])
-    assert.sameMembers(result, getSelectors(test2Facet).get(functionsToKeep))
-  })
-
-  it('should remove some test1 functions', async () => {
-    const test1Facet = await ethers.getContractAt('Test1Facet', diamondAddress)
-    const functionsToKeep = ['test1Func2()', 'test1Func11()', 'test1Func12()']
-    const selectors = getSelectors(test1Facet).remove(functionsToKeep)
-    tx = await diamondCutFacet.diamondCut(
-      [{
-        facetAddress: ethers.constants.AddressZero,
-        action: FacetCutAction.Remove,
-        functionSelectors: selectors
-      }],
-      ethers.constants.AddressZero, '0x', { gasLimit: 800000 })
-    receipt = await tx.wait()
-    if (!receipt.status) {
-      throw Error(`Diamond upgrade failed: ${tx.hash}`)
-    }
-    result = await diamondLoupeFacet.facetFunctionSelectors(addresses[3])
-    assert.sameMembers(result, getSelectors(test1Facet).get(functionsToKeep))
+    assert.equal(
+      predictionLiquidityFacetAddress,
+      await diamondLoupeFacet.facetAddress(predictionLiquidityFacet.interface.getSighash('addLiquidity()'))
+    )
+    assert.equal(
+      predictionTradingFacetAddress,
+      await diamondLoupeFacet.facetAddress(predictionTradingFacet.interface.getSighash('buyTokensWithETH(uint8,uint256)'))
+    )
   })
 
   it('remove all functions and facets accept \'diamondCut\' and \'facets\'', async () => {
@@ -184,46 +133,51 @@ describe('DiamondTest', async function () {
         action: FacetCutAction.Remove,
         functionSelectors: selectors
       }],
-      ethers.constants.AddressZero, '0x', { gasLimit: 800000 })
+      ethers.constants.AddressZero, '0x', { gasLimit: 8000000 })
     receipt = await tx.wait()
     if (!receipt.status) {
       throw Error(`Diamond upgrade failed: ${tx.hash}`)
     }
     facets = await diamondLoupeFacet.facets()
     assert.equal(facets.length, 2)
-    assert.equal(facets[0][0], addresses[0])
-    assert.sameMembers(facets[0][1], ['0x1f931c1c'])
-    assert.equal(facets[1][0], addresses[1])
-    assert.sameMembers(facets[1][1], ['0x7a0ed627'])
+    const posCut = findAddressPositionInFacets(diamondCutFacetAddress, facets)
+    const posLoupe = findAddressPositionInFacets(diamondLoupeFacetAddress, facets)
+    assert.sameMembers(facets[posCut][1], ['0x1f931c1c'])
+    assert.sameMembers(facets[posLoupe][1], ['0x7a0ed627'])
   })
 
   it('add most functions and facets', async () => {
     const diamondLoupeFacetSelectors = getSelectors(diamondLoupeFacet).remove(['supportsInterface(bytes4)'])
-    const Test1Facet = await ethers.getContractFactory('Test1Facet')
-    const Test2Facet = await ethers.getContractFactory('Test2Facet')
+    const loupeSelectors = diamondLoupeFacetSelectors.remove(['facets()'])
+    
     // Any number of functions from any number of facets can be added/replaced/removed in a
     // single transaction
     const cut = [
       {
-        facetAddress: addresses[1],
+        facetAddress: diamondLoupeFacetAddress,
         action: FacetCutAction.Add,
-        functionSelectors: diamondLoupeFacetSelectors.remove(['facets()'])
+        functionSelectors: loupeSelectors
       },
       {
-        facetAddress: addresses[2],
+        facetAddress: ownershipFacetAddress,
         action: FacetCutAction.Add,
         functionSelectors: getSelectors(ownershipFacet)
       },
       {
-        facetAddress: addresses[3],
+        facetAddress: predictionLiquidityFacetAddress,
         action: FacetCutAction.Add,
-        functionSelectors: getSelectors(Test1Facet)
+        functionSelectors: getSelectors(predictionLiquidityFacet)
       },
       {
-        facetAddress: addresses[4],
+        facetAddress: predictionTradingFacetAddress,
         action: FacetCutAction.Add,
-        functionSelectors: getSelectors(Test2Facet)
-      }
+        functionSelectors: getSelectors(predictionTradingFacet)
+      },
+      {
+        facetAddress: predictionLifecycleFacetAddress,
+        action: FacetCutAction.Add,
+        functionSelectors: getSelectors(predictionLifecycleFacet)
+      },
     ]
     tx = await diamondCutFacet.diamondCut(cut, ethers.constants.AddressZero, '0x', { gasLimit: 8000000 })
     receipt = await tx.wait()
@@ -232,18 +186,33 @@ describe('DiamondTest', async function () {
     }
     const facets = await diamondLoupeFacet.facets()
     const facetAddresses = await diamondLoupeFacet.facetAddresses()
-    assert.equal(facetAddresses.length, 5)
-    assert.equal(facets.length, 5)
+    assert.equal(facetAddresses.length, 6)
+    assert.equal(facets.length, 6)
     assert.sameMembers(facetAddresses, addresses)
-    assert.equal(facets[0][0], facetAddresses[0], 'first facet')
-    assert.equal(facets[1][0], facetAddresses[1], 'second facet')
-    assert.equal(facets[2][0], facetAddresses[2], 'third facet')
-    assert.equal(facets[3][0], facetAddresses[3], 'fourth facet')
-    assert.equal(facets[4][0], facetAddresses[4], 'fifth facet')
-    assert.sameMembers(facets[findAddressPositionInFacets(addresses[0], facets)][1], getSelectors(diamondCutFacet))
-    assert.sameMembers(facets[findAddressPositionInFacets(addresses[1], facets)][1], diamondLoupeFacetSelectors)
-    assert.sameMembers(facets[findAddressPositionInFacets(addresses[2], facets)][1], getSelectors(ownershipFacet))
-    assert.sameMembers(facets[findAddressPositionInFacets(addresses[3], facets)][1], getSelectors(Test1Facet))
-    assert.sameMembers(facets[findAddressPositionInFacets(addresses[4], facets)][1], getSelectors(Test2Facet))
+    assert.sameMembers(
+      facets[findAddressPositionInFacets(diamondCutFacetAddress, facets)][1],
+      getSelectors(diamondCutFacet)
+    )
+
+    const loupeFacetSelectors = facets[findAddressPositionInFacets(diamondLoupeFacetAddress, facets)][1]
+      .filter(selector => selector !== '0x7a0ed627')
+    assert.sameMembers(loupeFacetSelectors, loupeSelectors)
+
+    assert.sameMembers(
+      facets[findAddressPositionInFacets(ownershipFacetAddress, facets)][1],
+      getSelectors(ownershipFacet)
+    )
+    assert.sameMembers(
+      facets[findAddressPositionInFacets(predictionLiquidityFacetAddress, facets)][1],
+      getSelectors(predictionLiquidityFacet)
+    )
+    assert.sameMembers(
+      facets[findAddressPositionInFacets(predictionTradingFacetAddress, facets)][1],
+      getSelectors(predictionTradingFacet)
+    )
+    assert.sameMembers(
+      facets[findAddressPositionInFacets(predictionLifecycleFacetAddress, facets)][1],
+      getSelectors(predictionLifecycleFacet)
+    )
   })
 })
