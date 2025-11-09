@@ -28,8 +28,8 @@ The Diamond pattern provides upgradeability and modularity, allowing the predict
 
 1. Clone this repository:
 ```bash
-git clone <repository-url>
-cd diamond-1-hardhat
+git clone https://github.com/jassBawa/Prediction-Market-Diamond-Proxy
+cd Prediction-Market-Diamond-Proxy
 ```
 
 2. Install dependencies:
