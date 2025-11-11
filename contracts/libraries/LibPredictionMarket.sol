@@ -33,6 +33,9 @@ library LibPredictionMarket {
         address winningToken;
         bool isReported;
         uint256 reentrancyStatus;
+
+        uint256 tradingFeePercentage;  
+        uint256 accumulatedFees;
     }
 
     error PredictionMarket__MustProvideETHForInitialLiquidity();
